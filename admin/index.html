@@ -116,6 +116,44 @@ main { padding: 20px 0 80px; }
 .registro ul { margin: 0; padding: 0; }
 .registro small { color: var(--muted); display: block; }
 
+
+/* statistiche */
+.periodo { display: inline-flex; background: var(--surface); border-radius: 999px; padding: 4px; box-shadow: var(--shadow); }
+.periodo button { border: 0; background: transparent; border-radius: 999px; padding: 7px 14px; font-weight: 700; font-size: 13px; color: var(--muted); cursor: pointer; }
+.periodo button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); }
+.tessere { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+@media (max-width: 640px) { .tessere { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tessera { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); padding: 14px 16px; }
+.tessera b { display: block; font-size: 28px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.tessera span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.riquadro-stat { background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 14px; }
+.riquadro-stat h3 { font-size: 15px; font-weight: 800; margin-bottom: 4px; }
+.riquadro-stat .sotto { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+.grafico { position: relative; }
+.grafico svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+.grafico .asse { fill: var(--muted); font-size: 11px; font-family: inherit; font-variant-numeric: tabular-nums; }
+.grafico .griglia { stroke: var(--line); stroke-width: 1; }
+.grafico .base { stroke: var(--muted); stroke-width: 1; opacity: .5; }
+.grafico .barra { fill: var(--accent); pointer-events: none; }
+.grafico .zona { fill: transparent; cursor: crosshair; }
+.grafico .zona:hover + .barra, .grafico .barra.attiva { opacity: .75; }
+.suggerimento { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 1.35; white-space: nowrap; transform: translate(-50%, -100%); margin-top: -8px; z-index: 2; }
+.suggerimento b { font-variant-numeric: tabular-nums; }
+.classifica { display: flex; flex-direction: column; gap: 8px; }
+.classifica .r { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; }
+.classifica .r .nome { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.classifica .r .num { font-size: 14px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: right; }
+.classifica .r .num small { font-weight: 600; color: var(--muted); }
+.classifica .r .pista { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+.classifica .r .pista i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.colonne-stat { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 820px) { .colonne-stat { grid-template-columns: 1fr; } }
+.colonne-stat .riquadro-stat { margin-bottom: 0; }
+details.tabella summary { cursor: pointer; color: var(--accent); font-weight: 700; font-size: 13px; margin-top: 10px; }
+details.tabella table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+details.tabella th, details.tabella td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--line); }
+details.tabella td + td, details.tabella th + th { text-align: right; }
+.nota-stat { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
 .toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 12px 18px; border-radius: 999px; font-weight: 700; font-size: 14px; z-index: 50; max-width: calc(100% - 32px); text-align: center; }
 .toast.err { background: var(--danger); color: #fff; }
 .carica { display: inline-block; width: 16px; height: 16px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: gira .7s linear infinite; }
@@ -150,6 +188,7 @@ main { padding: 20px 0 80px; }
       <button class="tab" role="tab" data-vai="testi">Testi del sito</button>
       <button class="tab" role="tab" data-vai="valori">Valori</button>
       <button class="tab" role="tab" data-vai="utenti" data-admin>Utenti</button>
+      <button class="tab" role="tab" data-vai="statistiche">Statistiche</button>
       <button class="tab" role="tab" data-vai="registro">Registro</button>
       <button class="tab" role="tab" data-vai="account">Il mio account</button>
     </nav>
@@ -225,6 +264,8 @@ const C = () => $("#contenuto");
 function mostraLogin() { $("#app").hidden = true; $("#schermo-login").hidden = false; setTimeout(() => $("#form-login [name=utente]").focus(), 50); }
 async function avvia() {
   try { IO = (await api("io")).utente; } catch { mostraLogin(); return; }
+  /* chi usa il pannello da questo dispositivo non viene contato nelle statistiche del sito */
+  try { localStorage.setItem("ob-non-contare", "1"); } catch (e) {}
   $("#schermo-login").hidden = true; $("#app").hidden = false;
   $("#chi").textContent = IO.nome + (IO.ruolo === "admin" ? " · amministratore" : " · collaboratore");
   document.querySelectorAll("[data-admin]").forEach(b => b.hidden = IO.ruolo !== "admin");
@@ -530,6 +571,85 @@ SEZIONI.utenti = async () => {
     if (np && confirm("Creare una nuova password? Quella vecchia smette di funzionare.")) conAttesa(np, async () => { const r = await api("utenti/nuova-password", { id: np.dataset.np }); mostraPw(r.utente, r.password); });
     if (el && confirm("Togliere l'accesso a " + el.dataset.nome + "?")) conAttesa(el, async () => { await api("utenti/elimina", { id: el.dataset.el }); avviso("Accesso tolto"); SEZIONI.utenti(); });
   };
+};
+
+
+/* ================= STATISTICHE ================= */
+let periodoStat = 30;
+const NOMI_CANALI = { wa: "WhatsApp", fb: "Facebook", tg: "Telegram", x: "X", copia: "Link copiato", nativo: "Menu del telefono" };
+const numero = n => new Intl.NumberFormat("it-IT").format(n || 0);
+function classifica(righe, vuoto) {
+  if (!righe.length) return `<p class="nota-stat">${vuoto}</p>`;
+  const max = Math.max(...righe.map(r => r[1]));
+  return `<div class="classifica">${righe.map(([nome, n, extra]) => `<div class="r"><span class="nome" title="${esc(nome)}">${esc(nome)}</span><span class="num">${numero(n)}${extra ? ` <small>${extra}</small>` : ""}</span><span class="pista"><i style="width:${Math.max(2, Math.round(n / max * 100))}%"></i></span></div>`).join("")}</div>`;
+}
+function graficoVisite(serie, W) {
+  W = Math.max(280, Math.round(W || 640)); const H = 220, sx = 34, dx = 6, sopra = 10, sotto = 24;
+  const max = Math.max(4, ...serie.map(s => s.visite));
+  const passo = Math.pow(10, Math.floor(Math.log10(max))); const top = Math.ceil(max / passo) * passo;
+  const righe = [0, top / 2, top];
+  const lw = (W - sx - dx) / serie.length, bw = Math.max(2, lw - 2);
+  const y = v => sopra + (H - sopra - sotto) * (1 - v / top);
+  const ogni = Math.ceil(serie.length / Math.max(3, Math.floor(W / 90)));
+  const etichetta = g => { const [, m, d] = g.split("-"); return `${+d}/${+m}`; };
+  return `<div class="grafico" id="grafico"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Visite al giorno negli ultimi ${serie.length} giorni">
+    ${righe.map(v => `<line class="griglia" x1="${sx}" x2="${W - dx}" y1="${y(v)}" y2="${y(v)}"/><text class="asse" x="${sx - 6}" y="${y(v) + 4}" text-anchor="end">${numero(v)}</text>`).join("")}
+    ${serie.map((s, i) => { const x = sx + i * lw + 1, h = (H - sopra - sotto) - (y(s.visite) - sopra), r = Math.min(4, bw / 2, h);
+      const bar = h > 0 ? `<path class="barra" data-i="${i}" d="M${x},${H - sotto} V${H - sotto - h + r} Q${x},${H - sotto - h} ${x + r},${H - sotto - h} H${x + bw - r} Q${x + bw},${H - sotto - h} ${x + bw},${H - sotto - h + r} V${H - sotto} Z"/>` : "";
+      return `<rect class="zona" data-i="${i}" x="${sx + i * lw}" y="${sopra}" width="${lw}" height="${H - sopra}"/>${bar}${(serie.length - 1 - i) % ogni === 0 ? `<text class="asse" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${etichetta(s.giorno)}</text>` : ""}`; }).join("")}
+    <line class="base" x1="${sx}" x2="${W - dx}" y1="${H - sotto}" y2="${H - sotto}"/>
+  </svg><div class="suggerimento" id="sugg" hidden></div></div>`;
+}
+SEZIONI.statistiche = async () => {
+  C().innerHTML = `<div class="testata"><h2>Statistiche</h2><div class="periodo" role="group" aria-label="Periodo">${[7, 30, 90].map(g => `<button type="button" data-g="${g}" aria-pressed="${g === periodoStat}">${g} giorni</button>`).join("")}</div></div><p class="vuoto"><span class="carica"></span></p>`;
+  C().querySelector(".periodo").onclick = e => { const b = e.target.closest("[data-g]"); if (b) { periodoStat = +b.dataset.g; SEZIONI.statistiche(); } };
+  let d; try { d = await api("statistiche?giorni=" + periodoStat); } catch (e) { return avviso(e.message, true); }
+  if (scheda !== "statistiche") return;
+  const t = d.totali, nessuno = !t.visite && !t.letture;
+  C().innerHTML = `<div class="testata"><h2>Statistiche</h2><div class="periodo" role="group" aria-label="Periodo">${[7, 30, 90].map(g => `<button type="button" data-g="${g}" aria-pressed="${g === periodoStat}">${g} giorni</button>`).join("")}</div></div>
+    ${nessuno ? `<div class="avviso" style="background:var(--soft);color:var(--ink)"><p>Ancora nessun dato in questo periodo. Le statistiche si raccolgono da quando è attiva questa funzione: i primi numeri compaiono con le prime visite.</p></div>` : ""}
+    <div class="tessere">
+      <div class="tessera"><b>${numero(t.visite)}</b><span>Visite</span></div>
+      <div class="tessera"><b>${numero(t.unici)}</b><span>Visitatori</span></div>
+      <div class="tessera"><b>${numero(t.letture)}</b><span>Notizie lette</span></div>
+      <div class="tessera"><b>${numero(t.condivisioni)}</b><span>Condivisioni</span></div>
+      <div class="tessera"><b>${numero(t.newsletter)}</b><span>Iscritti newsletter</span></div>
+      <div class="tessera"><b>${numero(t.messaggi)}</b><span>Messaggi ricevuti</span></div>
+    </div>
+    <div class="riquadro-stat"><h3>Visite al giorno</h3><p class="sotto">Ultimi ${d.giorni} giorni · passa il dito o il mouse su una barra per i dettagli</p>
+      <div id="posto-grafico"></div>
+      <details class="tabella"><summary>Vedi come tabella</summary><table><thead><tr><th>Giorno</th><th>Visite</th><th>Visitatori</th></tr></thead><tbody>${[...d.serie].reverse().map(s => `<tr><td>${dataBella(s.giorno)}</td><td>${numero(s.visite)}</td><td>${numero(s.unici)}</td></tr>`).join("")}</tbody></table></details>
+    </div>
+    <div class="riquadro-stat"><h3>Notizie più lette</h3><p class="sotto">Letture nel periodo · tra parentesi le condivisioni</p>
+      ${classifica(d.notizie.map(n => [n.titolo, n.letture, n.condivisioni ? `(${numero(n.condivisioni)} condiv.)` : ""]), "Nessuna notizia letta nel periodo.")}</div>
+    <div class="colonne-stat">
+      <div class="riquadro-stat"><h3>Da dove arrivano</h3><p class="sotto">Visite per provenienza</p>${classifica(d.provenienza, "Nessun dato.")}</div>
+      <div class="riquadro-stat"><h3>Come condividono</h3><p class="sotto">Condivisioni per canale</p>${classifica(d.canali.map(([c, n]) => [NOMI_CANALI[c] || c, n]), "Nessuna condivisione nel periodo.")}</div>
+      <div class="riquadro-stat"><h3>Dispositivi</h3><p class="sotto">Visite da telefono o computer</p>${classifica(d.dispositivi, "Nessun dato.")}</div>
+    </div>
+    <p class="nota-stat">Statistiche anonime e senza cookie. Chi torna in giorni diversi conta una volta per ogni giorno; le visite dei programmi automatici e di chi usa il pannello da questo dispositivo non sono contate. Aggiornate ogni 15 minuti circa.</p>`;
+  C().querySelector(".periodo").onclick = e => { const b = e.target.closest("[data-g]"); if (b) { periodoStat = +b.dataset.g; SEZIONI.statistiche(); } };
+  /* il grafico si disegna alla larghezza vera dello schermo (testi non deformati) */
+  const posto = $("#posto-grafico");
+  const disegnaGrafico = () => { posto.innerHTML = graficoVisite(d.serie, posto.clientWidth); collega(); };
+  let rid; window.onresize = () => { clearTimeout(rid); rid = setTimeout(() => { if (scheda === "statistiche" && document.body.contains(posto)) disegnaGrafico(); }, 150); };
+  disegnaGrafico();
+  function collega() {
+  /* suggerimento sulle barre */
+  const g = $("#grafico"), sug = $("#sugg");
+  const mostra = el => {
+    const i = +el.dataset.i, s = d.serie[i]; if (!s) return;
+    g.querySelectorAll(".barra.attiva").forEach(b => b.classList.remove("attiva"));
+    const b = g.querySelector(`.barra[data-i="${i}"]`); if (b) b.classList.add("attiva");
+    const r = el.getBoundingClientRect(), rg = g.getBoundingClientRect();
+    sug.innerHTML = `${dataBella(s.giorno)}<br><b>${numero(s.visite)}</b> visite · <b>${numero(s.unici)}</b> visitatori`;
+    sug.hidden = false;
+    const x = Math.min(Math.max(r.left - rg.left + r.width / 2, 80), rg.width - 80);
+    sug.style.left = x + "px"; sug.style.top = (b ? b.getBoundingClientRect().top - rg.top : rg.height - 30) + "px";
+  };
+  g.addEventListener("pointermove", e => { const z = e.target.closest(".zona, .barra"); if (z) mostra(z); });
+  g.addEventListener("pointerleave", () => { sug.hidden = true; g.querySelectorAll(".barra.attiva").forEach(b => b.classList.remove("attiva")); });
+  }
 };
 
 /* ================= REGISTRO ================= */

@@ -4,7 +4,7 @@
 import {
   json, errore, leggiDati, scriviDati, VUOTO, leggiUtenti, salvaUtenti, pubblico, passwordGiusta, nuovaImpronta,
   passwordCasuale, cookieSessione, cookieUscita, chiSei, dalPannello, testo, dataISO, link, fotoOk, slug, nuovoId, leggiCSV,
-  norm, pulisciAtto, sincronizzaAtti, archivio, preparaFoto
+  norm, pulisciAtto, sincronizzaAtti, archivio, preparaFoto, giornoRoma, riepilogoVuoto, aggrega, leggiEventi
 } from "./_comune/comune.mjs";
 
 const FOGLIO = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTsbM6PfC3ogxct0drD5LScDCwalsIzkJSF5WmSYBk5A9q34H3upzsd4L56U-12c1CRHMAVyrGDsIVb/pub";
@@ -99,6 +99,36 @@ export default async (req) => {
     const d = await leggiDati();
     const nuovi = await sincronizzaAtti(d).catch(() => 0);
     return json({ ...d, attiDalFoglio: nuovi });
+  }
+
+  /* --- statistiche (tutti gli utenti del pannello) --- */
+  if (via === "statistiche" && metodo === "GET") {
+    const giorni = Math.min(Math.max(parseInt(new URL(req.url).searchParams.get("giorni"), 10) || 30, 1), 365);
+    const st = archivio("statistiche"), oggi = giornoRoma();
+    const elenco = Array.from({ length: giorni }, (_, i) => giornoRoma(new Date(Date.now() - (giorni - 1 - i) * 86400000)));
+    const docs = await Promise.all(elenco.map(g => st.get("g-" + g, { type: "json" }).catch(() => null)));
+    /* gli eventi di oggi e ieri non ancora sommati */
+    const { blobs } = await st.list({ prefix: "e/" });
+    const recenti = {};
+    blobs.forEach(b => { const g = b.key.split("/")[1]; if (elenco.includes(g)) (recenti[g] = recenti[g] || []).push(b.key); });
+    const tot = riepilogoVuoto(); const serie = [];
+    for (let i = 0; i < elenco.length; i++) {
+      const g = elenco[i], doc = { ...riepilogoVuoto(), ...(docs[i] || {}) };
+      if (recenti[g]) aggrega(doc, await leggiEventi(st, recenti[g].slice(0, 2000)));
+      serie.push({ giorno: g, visite: doc.visite, unici: doc.unici || (doc.v || []).length });
+      tot.visite += doc.visite; tot.unici += doc.unici || (doc.v || []).length;
+      for (const k of ["notizie", "condivisioni", "condivisioniNotizia", "provenienza", "dispositivi", "moduli"])
+        for (const [x, n] of Object.entries(doc[k] || {})) tot[k][x] = (tot[k][x] || 0) + n;
+    }
+    const d = await leggiDati(), titolo = id => (d.notizie.find(n => n.id === id) || {}).titolo || null;
+    const somma = o => Object.values(o).reduce((a, b) => a + b, 0);
+    const ordina = o => Object.entries(o).sort((a, b) => b[1] - a[1]);
+    return json({
+      giorni, oggi, serie,
+      totali: { visite: tot.visite, unici: tot.unici, letture: somma(tot.notizie), condivisioni: somma(tot.condivisioni), newsletter: tot.moduli.newsletter || 0, messaggi: tot.moduli.messaggio || 0 },
+      notizie: ordina(tot.notizie).map(([id, n]) => ({ id, titolo: titolo(id), letture: n, condivisioni: tot.condivisioniNotizia[id] || 0 })).filter(x => x.titolo).slice(0, 15),
+      canali: ordina(tot.condivisioni), provenienza: ordina(tot.provenienza), dispositivi: ordina(tot.dispositivi)
+    });
   }
 
   if (via === "utenti/elenco") return admin ? json({ utenti: (await leggiUtenti()).map(pubblico) }) : errore("Solo l'amministratore può farlo", 403);

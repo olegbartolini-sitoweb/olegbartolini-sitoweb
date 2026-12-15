@@ -835,6 +835,8 @@ const ricco = t => esc(t)
   .replace(/(^|[^\w/])_(?=\S)([^_\n]+?)_(?![\w])/g, "$1<em>$2</em>");
 const piano = t => String(t ?? "").replace(/\*\*(?=\S)([\s\S]+?)\*\*/g, "$1").replace(/(^|[^*\w])\*(?=\S)([^*\n]+?)\*(?![*\w])/g, "$1$2").replace(/(^|[^\w/])_(?=\S)([^_\n]+?)_(?![\w])/g, "$1$2");
 const lungo = s => { const [y,m,g] = s.split("-").map(Number); return g + " " + MESI_L[m-1] + " " + y; };
+/* come si è arrivati sul sito (serve alle statistiche, prima che l'indirizzo venga riscritto) */
+const INGRESSO = { da: new URLSearchParams(location.search).get("da") || "", r: (() => { try { return document.referrer ? new URL(document.referrer).hostname : ""; } catch (e) { return ""; } })() };
 /* chi apre un link condiviso (/notizia/<id>) arriva alla notizia */
 { const m = location.pathname.match(/^\/notizia\/([\w-]+)\/?$/); if (m) history.replaceState(null, "", "/#" + m[1]); }
 const sicuro = u => /^https:\/\//i.test(u || "") ? u : "";
@@ -860,6 +862,16 @@ function dataISO(s) {
   return "";
 }
 const SU_NETLIFY = /^https:$/.test(location.protocol) && !window.ANTEPRIMA;
+/* statistiche del sito: anonime, senza cookie. Non si contano le visite di chi usa il pannello
+   da questo dispositivo, né i programmi automatici. */
+const CONTA = SU_NETLIFY && (() => { try { return !localStorage.getItem("ob-non-contare"); } catch (e) { return true; } })();
+const lette = new Set();
+function traccia(t, extra) {
+  if (!CONTA) return;
+  const d = JSON.stringify({ t, ...extra });
+  try { if (!(navigator.sendBeacon && navigator.sendBeacon("/api/evento", d))) fetch("/api/evento", { method: "POST", body: d, keepalive: true }).catch(() => {}); } catch (e) {}
+}
+traccia("visita", { da: INGRESSO.da, r: INGRESSO.r, m: matchMedia("(pointer: coarse)").matches ? 1 : 0 });
 /* foto alleggerite: sul sito vero passano da Netlify, che le ridimensiona alla misura
    che serve e le converte in un formato più leggero (webp); se qualcosa va storto
    il browser ricarica la foto originale */
@@ -965,7 +977,7 @@ more.addEventListener("click", () => { mostra += 5; lista(); });
 const reader = document.getElementById("reader"), art = document.getElementById("article");
 let ultimo = null;
 const PRIVACY = { titolo: "Informativa privacy", tema: "Privacy",
-  testo: "## 1. Titolare del trattamento\n\nIl titolare del trattamento dei dati è Oleg Bartolini, contattabile all'indirizzo email: **dimmi@olegbartolini.it**.\n\n## 2. Tipologia di dati raccolti\n\nAttraverso il sito vengono raccolti i seguenti dati personali:\n\n- Nome e cognome\n- Indirizzo email\n- Messaggio inserito nel modulo di contatto\n\nIl servizio che ospita il sito registra inoltre automaticamente alcuni dati tecnici di navigazione (indirizzo IP, tipo di browser, data e ora della visita), necessari al suo funzionamento e alla sua sicurezza.\n\n## 3. Finalità del trattamento\n\nI dati raccolti vengono utilizzati per:\n\n- Rispondere a richieste di informazioni o proposte inviate tramite il modulo di contatto\n- Inviare la newsletter a chi si è iscritto, con aggiornamenti sull'attività politica e istituzionale\n- Garantire il funzionamento e la sicurezza del sito\n\n## 4. Base giuridica\n\nIl trattamento dei dati si fonda sul consenso dell'utente (art. 6.1.a GDPR) e sull'interesse legittimo del titolare a garantire la sicurezza del sito (art. 6.1.f GDPR). Poiché scrivere o iscriversi alla newsletter può rivelare opinioni politiche, tali dati sono trattati solo con il consenso esplicito dell'utente (art. 9.2.a GDPR), espresso spuntando l'apposita casella del modulo. Il consenso può essere revocato in qualsiasi momento.\n\n## 5. Modalità di trattamento\n\nI dati vengono trattati in forma elettronica, nel rispetto delle misure di sicurezza previste dalla normativa, e non saranno diffusi a terzi non autorizzati. Non vengono effettuate profilazioni né decisioni automatizzate.\n\n## 6. Conservazione dei dati\n\nI dati personali saranno conservati solo per il tempo necessario a gestire la richiesta e comunque non oltre 24 mesi dall'ultimo contatto, salvo obblighi di legge diversi. I dati degli iscritti alla newsletter sono conservati fino alla cancellazione dell'iscrizione.\n\n## 7. Comunicazione a terzi\n\nI dati non saranno ceduti a terzi, salvo ai fornitori di servizi strettamente collegati al funzionamento del sito, che operano in qualità di responsabili del trattamento (hosting, invio dei moduli, posta elettronica, caratteri e contenuti del sito). Alcuni di questi fornitori hanno sede negli Stati Uniti: il trasferimento avviene sulla base dell'EU-U.S. Data Privacy Framework o delle clausole contrattuali standard approvate dalla Commissione europea.\n\n## 8. Diritti dell'utente\n\nGli utenti possono in ogni momento esercitare i diritti previsti dal GDPR (artt. 15-22), tra cui:\n\n- Accesso ai dati personali\n- Rettifica o aggiornamento\n- Cancellazione (\"diritto all'oblio\")\n- Limitazione del trattamento\n- Opposizione al trattamento\n- Portabilità dei dati\n- Revoca del consenso\n\nPer esercitare i diritti, è possibile scrivere a: **dimmi@olegbartolini.it**. È inoltre possibile proporre reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it).\n\n## 9. Cookie\n\nIl sito non utilizza cookie di profilazione né strumenti di statistica e non salva cookie sul dispositivo dell'utente.\n\n## 10. Aggiornamenti\n\nLa presente Privacy Policy può essere aggiornata in ogni momento. Si invita l'utente a consultarla periodicamente. Ultimo aggiornamento: 1 novembre 2026." };
+  testo: "## 1. Titolare del trattamento\n\nIl titolare del trattamento dei dati è Oleg Bartolini, contattabile all'indirizzo email: **dimmi@olegbartolini.it**.\n\n## 2. Tipologia di dati raccolti\n\nAttraverso il sito vengono raccolti i seguenti dati personali:\n\n- Nome e cognome\n- Indirizzo email\n- Messaggio inserito nel modulo di contatto\n\nIl servizio che ospita il sito registra inoltre automaticamente alcuni dati tecnici di navigazione (indirizzo IP, tipo di browser, data e ora della visita), necessari al suo funzionamento e alla sua sicurezza.\n\nIl sito raccoglie anche statistiche anonime e aggregate sulle visite (pagine viste, notizie lette, condivisioni, provenienza generica e tipo di dispositivo), senza cookie e senza conservare l'indirizzo IP.\n\n## 3. Finalità del trattamento\n\nI dati raccolti vengono utilizzati per:\n\n- Rispondere a richieste di informazioni o proposte inviate tramite il modulo di contatto\n- Inviare la newsletter a chi si è iscritto, con aggiornamenti sull'attività politica e istituzionale\n- Garantire il funzionamento e la sicurezza del sito\n- Misurare in forma anonima e aggregata l'uso del sito, per migliorarlo\n\n## 4. Base giuridica\n\nIl trattamento dei dati si fonda sul consenso dell'utente (art. 6.1.a GDPR) e sull'interesse legittimo del titolare a garantire la sicurezza del sito e a misurarne l'uso in forma anonima (art. 6.1.f GDPR). Poiché scrivere o iscriversi alla newsletter può rivelare opinioni politiche, tali dati sono trattati solo con il consenso esplicito dell'utente (art. 9.2.a GDPR), espresso spuntando l'apposita casella del modulo. Il consenso può essere revocato in qualsiasi momento.\n\n## 5. Modalità di trattamento\n\nI dati vengono trattati in forma elettronica, nel rispetto delle misure di sicurezza previste dalla normativa, e non saranno diffusi a terzi non autorizzati. Non vengono effettuate profilazioni né decisioni automatizzate.\n\n## 6. Conservazione dei dati\n\nI dati personali saranno conservati solo per il tempo necessario a gestire la richiesta e comunque non oltre 24 mesi dall'ultimo contatto, salvo obblighi di legge diversi. I dati degli iscritti alla newsletter sono conservati fino alla cancellazione dell'iscrizione.\n\n## 7. Comunicazione a terzi\n\nI dati non saranno ceduti a terzi, salvo ai fornitori di servizi strettamente collegati al funzionamento del sito, che operano in qualità di responsabili del trattamento (hosting, invio dei moduli, posta elettronica, caratteri e contenuti del sito). Alcuni di questi fornitori hanno sede negli Stati Uniti: il trasferimento avviene sulla base dell'EU-U.S. Data Privacy Framework o delle clausole contrattuali standard approvate dalla Commissione europea.\n\n## 8. Diritti dell'utente\n\nGli utenti possono in ogni momento esercitare i diritti previsti dal GDPR (artt. 15-22), tra cui:\n\n- Accesso ai dati personali\n- Rettifica o aggiornamento\n- Cancellazione (\"diritto all'oblio\")\n- Limitazione del trattamento\n- Opposizione al trattamento\n- Portabilità dei dati\n- Revoca del consenso\n\nPer esercitare i diritti, è possibile scrivere a: **dimmi@olegbartolini.it**. È inoltre possibile proporre reclamo al Garante per la protezione dei dati personali (www.garanteprivacy.it).\n\n## 9. Cookie\n\nIl sito non utilizza cookie di profilazione né cookie di statistica e non salva cookie sul dispositivo dell'utente. Le statistiche delle visite sono raccolte in forma anonima e aggregata: per contare i visitatori diversi di una giornata si usa un codice temporaneo che non permette di risalire alla persona e viene eliminato dopo due giorni.\n\n## 10. Aggiornamenti\n\nLa presente Privacy Policy può essere aggiornata in ogni momento. Si invita l'utente a consultarla periodicamente. Ultimo aggiornamento: 16 dicembre 2026." };
 /* foto aggiuntive in fondo all'articolo: si aprono a schermo intero */
 let galCorrente = [], galI = 0;
 const lb = document.createElement("div");
@@ -1038,17 +1050,17 @@ const ICONA = {
   link: `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>`
 };
 /* sul sito vero il link è olegbartolini.it/notizia/<id>: così l'anteprima mostra la foto e il titolo della notizia */
-const linkArticolo = n => /^https?:$/.test(location.protocol) && !window.ANTEPRIMA ? location.origin + "/notizia/" + n.id : location.origin + location.pathname + "#" + n.id;
+const linkArticolo = (n, canale) => /^https?:$/.test(location.protocol) && !window.ANTEPRIMA ? location.origin + "/notizia/" + n.id + (canale ? "?da=" + canale : "") : location.origin + location.pathname + "#" + n.id;
 function condividi(n) {
-  const u = encodeURIComponent(linkArticolo(n)), t = encodeURIComponent(n.titolo);
+  const u = c => encodeURIComponent(linkArticolo(n, c)), t = encodeURIComponent(n.titolo);
   return `<div class="condividi" id="condividi">
     <span class="cond-tit">Condividi questa notizia</span>
     <div class="cond-btns">
       <button type="button" class="cond nativo" data-cond="nativo" hidden>${ICONA.cond}<span>Condividi</span></button>
-      <a class="cond wa" href="https://wa.me/?text=${t}%20${u}" target="_blank" rel="noopener">${ICONA.wa}<span>WhatsApp</span></a>
-      <a class="cond fb" href="https://www.facebook.com/sharer/sharer.php?u=${u}" target="_blank" rel="noopener">${ICONA.fb}<span>Facebook</span></a>
-      <a class="cond tg" href="https://t.me/share/url?url=${u}&text=${t}" target="_blank" rel="noopener">${ICONA.tg}<span>Telegram</span></a>
-      <a class="cond xx" href="https://twitter.com/intent/tweet?url=${u}&text=${t}" target="_blank" rel="noopener">${ICONA.x}<span>X</span></a>
+      <a class="cond wa" href="https://wa.me/?text=${t}%20${u("wa")}" target="_blank" rel="noopener">${ICONA.wa}<span>WhatsApp</span></a>
+      <a class="cond fb" href="https://www.facebook.com/sharer/sharer.php?u=${u("fb")}" target="_blank" rel="noopener">${ICONA.fb}<span>Facebook</span></a>
+      <a class="cond tg" href="https://t.me/share/url?url=${u("tg")}&text=${t}" target="_blank" rel="noopener">${ICONA.tg}<span>Telegram</span></a>
+      <a class="cond xx" href="https://twitter.com/intent/tweet?url=${u("x")}&text=${t}" target="_blank" rel="noopener">${ICONA.x}<span>X</span></a>
       <button type="button" class="cond cp" data-cond="copia">${ICONA.link}<span>Copia link</span></button>
     </div>
   </div>`;
@@ -1058,11 +1070,17 @@ function copiaTesto(t) {
   const a = document.createElement("textarea"); a.value = t; a.style.position = "fixed"; a.style.opacity = "0"; document.body.appendChild(a); a.select();
   try { document.execCommand("copy"); } finally { a.remove(); } return Promise.resolve();
 }
+/* statistiche: condivisioni tramite i pulsanti dei social */
+art.addEventListener("click", e => {
+  const a = e.target.closest("a.cond"); if (!a || !artCorrente) return;
+  const c = a.classList.contains("wa") ? "wa" : a.classList.contains("fb") ? "fb" : a.classList.contains("tg") ? "tg" : a.classList.contains("xx") ? "x" : "";
+  if (c) traccia("condivisione", { c, id: artCorrente.id });
+});
 art.addEventListener("click", e => {
   const b = e.target.closest("[data-cond]"); if (!b || !artCorrente) return;
-  const n = artCorrente, url = linkArticolo(n);
-  if (b.dataset.cond === "copia") { copiaTesto(url).then(() => avviso("Link copiato: incollalo dove vuoi")).catch(() => avviso(url)); return; }
-  if ((b.dataset.cond === "nativo" || b.dataset.cond === "su") && navigator.share) { navigator.share({ title: n.titolo, text: n.titolo, url }).catch(() => {}); return; }
+  const n = artCorrente;
+  if (b.dataset.cond === "copia") { const url = linkArticolo(n, "copia"); copiaTesto(url).then(() => { avviso("Link copiato: incollalo dove vuoi"); traccia("condivisione", { c: "copia", id: n.id }); }).catch(() => avviso(url)); return; }
+  if ((b.dataset.cond === "nativo" || b.dataset.cond === "su") && navigator.share) { navigator.share({ title: n.titolo, text: n.titolo, url: linkArticolo(n, "nativo") }).then(() => traccia("condivisione", { c: "nativo", id: n.id })).catch(() => {}); return; }
   document.getElementById("condividi").scrollIntoView({ behavior: "smooth", block: "center" });
 });
 /* testo completo delle notizie: arriva quando la notizia si apre (o appena ci si posa sopra) */
@@ -1077,6 +1095,7 @@ function prendiTesto(n) {
   return testiInArrivo.get(n.id).then(t => (n.testo = t));
 }
 function apri(n) {
+  if (n.id && !lette.has(n.id)) { lette.add(n.id); traccia("notizia", { id: n.id }); }
   if (n.id && typeof n.testo !== "string") {
     prendiTesto(n).then(() => { if (artCorrente === n && !reader.hidden) { const y = reader.scrollTop; apri(n); reader.scrollTop = y; } })
       .catch(() => { if (artCorrente === n) { const c = art.querySelector(".carica-testo"); if (c) c.textContent = "Il testo non si è caricato. Chiudi e riapri la notizia."; } });
@@ -1457,6 +1476,7 @@ document.querySelectorAll("form.contact-form, form.nl-form").forEach(f => f.addE
     if (!r.ok || j.success === false) throw new Error(j.message || r.status);
     f.reset();
     avviso(f.classList.contains("nl-form") ? "Iscrizione ricevuta, grazie!" : "Messaggio inviato, grazie! Ti risponderò presto.");
+    traccia("modulo", { c: f.classList.contains("nl-form") ? "newsletter" : "messaggio" });
   } catch (err) {
     avviso("L'invio non è riuscito. Riprova tra poco o scrivi a dimmi@olegbartolini.it");
   } finally { btn.disabled = false; btn.textContent = testo; }

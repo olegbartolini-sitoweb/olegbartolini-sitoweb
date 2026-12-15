@@ -237,3 +237,54 @@ export async function preparaFoto(notizie, limite = 40) {
   if (fatte) await st.setJSON("foto-pronte", [...pronte].slice(-2000));
   return fatte;
 }
+
+/* ---------- statistiche delle visite (senza cookie, senza conservare l'IP) ----------
+   Ogni evento è un piccolo file "e/<giorno>/..."; ogni 15 minuti vengono sommati nel
+   riepilogo del giorno "g-<giorno>" e cancellati. Per contare i visitatori unici si usa
+   un codice che cambia ogni giorno e viene buttato dopo 2 giorni. */
+export const giornoRoma = (d = new Date()) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(d);
+const giornoPrima = (g, n) => giornoRoma(new Date(new Date(g + "T12:00:00Z").getTime() - n * 86400000));
+export const riepilogoVuoto = () => ({ visite: 0, v: [], unici: 0, notizie: {}, condivisioni: {}, condivisioniNotizia: {}, provenienza: {}, dispositivi: {}, moduli: {} });
+const piu = (o, k) => { if (k) o[k] = (o[k] || 0) + 1; };
+export function aggrega(doc, eventi) {
+  const visti = new Set(doc.v || []), perVisitatore = {};
+  for (const e of eventi) {
+    if (!e || !e.t) continue;
+    perVisitatore[e.v] = (perVisitatore[e.v] || 0) + 1;
+    if (perVisitatore[e.v] > 100) continue; /* tetto contro chi gonfia i numeri */
+    if (e.t === "visita") { doc.visite++; if (e.v) visti.add(e.v); piu(doc.provenienza, e.prov); piu(doc.dispositivi, e.disp); }
+    else if (e.t === "notizia") piu(doc.notizie, e.id);
+    else if (e.t === "condivisione") { piu(doc.condivisioni, e.c); piu(doc.condivisioniNotizia, e.id); }
+    else if (e.t === "modulo") piu(doc.moduli, e.c);
+  }
+  doc.v = [...visti]; doc.unici = Math.max(doc.unici || 0, doc.v.length);
+  return doc;
+}
+export async function leggiEventi(st, chiavi) {
+  const fuori = [];
+  for (let i = 0; i < chiavi.length; i += 25) fuori.push(...await Promise.all(chiavi.slice(i, i + 25).map(k => st.get(k, { type: "json" }).catch(() => null))));
+  return fuori;
+}
+export async function compattaStatistiche(max = 1500) {
+  const st = archivio("statistiche"), oggi = giornoRoma();
+  const { blobs } = await st.list({ prefix: "e/" });
+  const perGiorno = {};
+  blobs.slice(0, max).forEach(b => { const g = b.key.split("/")[1]; (perGiorno[g] = perGiorno[g] || []).push(b.key); });
+  for (const [g, chiavi] of Object.entries(perGiorno)) {
+    const doc = { ...riepilogoVuoto(), ...((await st.get("g-" + g, { type: "json" })) || {}) };
+    aggrega(doc, await leggiEventi(st, chiavi));
+    await st.setJSON("g-" + g, doc);
+    for (let i = 0; i < chiavi.length; i += 25) await Promise.all(chiavi.slice(i, i + 25).map(k => st.delete(k)));
+  }
+  /* dopo 2 giorni restano solo i totali: via i codici dei visitatori e i "sali" del giorno */
+  const limite = giornoPrima(oggi, 2);
+  const { blobs: tutti } = await st.list();
+  for (const b of tutti) {
+    if (b.key.startsWith("sale-") && b.key.slice(5) < limite) await st.delete(b.key);
+    if (b.key.startsWith("g-") && b.key.slice(2) < limite) {
+      const d = await st.get(b.key, { type: "json" });
+      if (d && d.v && d.v.length) { d.unici = Math.max(d.unici || 0, d.v.length); d.v = []; await st.setJSON(b.key, d); }
+    }
+  }
+  return blobs.length;
+}
