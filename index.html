@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Oleg Bartolini</title>
+<title>Oleg Bartolini · Capogruppo di Fratelli d'Italia a Reggello</title>
 <meta name="description" content="Il sito ufficiale di Oleg Bartolini, capogruppo di Fratelli d'Italia: notizie, biografia e contatti. Reggello 2027.">
 <meta property="og:title" content="Oleg Bartolini">
 <meta property="og:description" content="Il sito ufficiale di Oleg Bartolini, capogruppo di Fratelli d'Italia: notizie, biografia e contatti. Reggello 2027.">
@@ -13,6 +13,15 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://olegbartolini.it/">
 <meta name="theme-color" content="#0047ff">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"Person","name":"Oleg Bartolini","url":"https://olegbartolini.it/","image":"https://olegbartolini.it/img/oleg.jpg",
+ "jobTitle":"Consigliere comunale e capogruppo di Fratelli d'Italia","birthDate":"2001",
+ "worksFor":{"@type":"GovernmentOrganization","name":"Comune di Reggello"},
+ "memberOf":[{"@type":"PoliticalParty","name":"Fratelli d'Italia"},{"@type":"Organization","name":"Azione Universitaria Firenze"}],
+ "address":{"@type":"PostalAddress","addressLocality":"Reggello","addressRegion":"FI","addressCountry":"IT"},
+ "email":"mailto:dimmi@olegbartolini.it",
+ "sameAs":["https://www.facebook.com/oleg.bartolini","https://www.instagram.com/oleg_bartolini/","https://www.tiktok.com/@oleg.bartolini"]}
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='20' fill='%230047ff'/%3E%3Ccircle cx='50' cy='50' r='8' fill='%23ff6a13'/%3E%3Ctext x='30' y='43' font-family='Arial' font-weight='900' font-size='28' text-anchor='middle' fill='white'%3Eob%3C/text%3E%3C/svg%3E">
 <link rel="preload" as="image" href="/img/oleg.jpg" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -491,11 +500,20 @@ nav.menu a { white-space: nowrap; }
 @media (max-width: 370px) { nav.menu a { padding: 6px 6px; font-size: 12.5px; } .top .logo { width: 36px; height: 36px; } .cerca-top button { width: 32px; height: 32px; } }
 /* titolo della notizia principale con lo stesso carattere delle altre */
 .feat-main h3, .feat-main.vert h3 { font-family: var(--body); font-weight: 800; letter-spacing: -.01em; line-height: 1.15; font-size: clamp(21px, 2.3vw, 28px); }
+
+/* contrasto leggibile (WCAG AA) per il testo bianco sull'arancione */
+:root { --coral-testo: #cf4410; }
+.year, .card.coral, .fact.c, .nl, .tema.t6, .chips a:nth-child(3n) { background: var(--coral-testo); }
+/* aree da toccare più comode sul telefono */
+form .check input[type=checkbox], .nl-check input[type=checkbox] { width: 22px; height: 22px; margin-top: 1px; flex: none; accent-color: var(--accent); }
+.nl-check button { padding: 4px 0; }
+form .check button { padding: 4px 0; }
+.foot nav a, .foot nav button { display: inline-block; padding: 10px 6px; }
 </style>
 
 <header class="top">
   <div class="in">
-    <a class="brand-wrap" href="#inizio"><img class="logo" src="/img/fdi.png" alt="Fratelli d'Italia"><span class="brand">oleg<span>.</span>bartolini</span></a>
+    <a class="brand-wrap" href="#inizio"><img class="logo" src="/img/fdi.png" alt="Fratelli d'Italia" width="360" height="360"><span class="brand">oleg<span>.</span>bartolini</span></a>
     <nav class="menu" aria-label="Menu principale">
       <a href="#tutte-le-notizie">Notizie</a>
       <a href="#atti">Atti</a>
@@ -524,7 +542,7 @@ nav.menu a { white-space: nowrap; }
   <div class="hero">
     <div class="in">
       <div class="hero-card">
-        <img class="hero-photo" src="/img/oleg.jpg" fetchpriority="high" alt="Oleg Bartolini parla al microfono durante un evento">
+        <img class="hero-photo" src="/img/oleg.jpg" width="900" height="1200" fetchpriority="high" alt="Oleg Bartolini parla al microfono durante un evento">
         <div class="hero-shade" aria-hidden="true"></div>
       <div class="hero-text">
         <div class="tags"><span class="role" id="t-ruolo">Capogruppo di Fratelli d'Italia</span><span class="year" id="t-etichetta">Verso Reggello 2027</span></div>
@@ -536,7 +554,7 @@ nav.menu a { white-space: nowrap; }
           <a class="btn alt" href="#contatti">Scrivimi un messaggio</a>
         </div>
       </div>
-        <div class="sticker"><img src="/img/fdi.png" alt="Simbolo di Fratelli d'Italia"></div>
+        <div class="sticker"><img src="/img/fdi.png" width="360" height="360" alt="Simbolo di Fratelli d'Italia"></div>
       </div>
     </div>
   </div>
@@ -894,8 +912,15 @@ function daFoglio(testo) {
 
 let notizie = [];
 const foto = (u, lazy, w) => imgTag(u, w || 640, ` class="thumb"${lazy ? ' loading="lazy"' : ' fetchpriority="high"'}`);
+/* se manca il sommario, le prime righe del testo */
+function estratto(n) {
+  if (n.sommario) return piano(n.sommario);
+  let t = piano(n.testo || "").replace(/^## .*$/gm, "").replace(/^- /gm, "").replace(/\s+/g, " ").trim();
+  if (t.length > 170) t = t.slice(0, 170).replace(/\s+\S*$/, "") + "…";
+  return t;
+}
 function card(n, coral) {
-  return `<a class="card${coral ? " coral" : ""}" href="#${n.id}">${n.foto ? foto(n.foto, true) : ""}<span class="pill">${esc(n.tema)}</span><h3>${esc(n.titolo)}</h3><span class="when">${lungo(n.data)}</span></a>`;
+  return `<a class="card${coral ? " coral" : ""}" href="/notizia/${n.id}">${n.foto ? foto(n.foto, true) : ""}<span class="pill">${esc(n.tema)}</span><h3>${esc(n.titolo)}</h3><span class="when">${lungo(n.data)}</span></a>`;
 }
 const fEl = document.getElementById("filters"), lEl = document.getElementById("list"), more = document.getElementById("more");
 let filtro = "Tutte", mostra = 4;
@@ -903,10 +928,10 @@ function disegna(lista_) {
   notizie = [...lista_].sort((a,b) => b.data.localeCompare(a.data));
   const [prima, ...altre] = notizie;
   document.getElementById("feat").innerHTML = prima ? `
-    <a class="feat-main" href="#${prima.id}">
+    <a class="feat-main" href="/notizia/${prima.id}">
       ${prima.foto ? foto(prima.foto, false, 1000) : ""}
       <span class="pill">${esc(prima.tema)}</span>
-      <h3>${esc(prima.titolo)}</h3>${prima.sommario ? `<p>${esc(piano(prima.sommario))}</p>` : ""}
+      <h3>${esc(prima.titolo)}</h3>${estratto(prima) ? `<p>${esc(estratto(prima))}</p>` : ""}
       <span class="when">${lungo(prima.data)} · Leggi tutto →</span>
     </a>
     <div class="feat-side">${altre.slice(0,2).map((n,i) => card(n, i === 0)).join("")}</div>` : `<p class="empty">Nessuna notizia per ora.</p>`;
@@ -977,12 +1002,21 @@ lb.addEventListener("touchend", e => { if (tx === null) return; const d = e.chan
    quando l'articolo si apre è già pronta */
 const giaPronte = new Set();
 function preparaFoto(e) {
-  const a = e.target.closest && e.target.closest('a[href^="#"]'); if (!a) return;
-  const n = notizie.find(x => "#" + x.id === a.getAttribute("href")); if (!n || !n.foto) return;
+  const a = e.target.closest && e.target.closest('a[href^="#"], a[href^="/notizia/"]'); if (!a) return;
+  const h = a.getAttribute("href").replace(/^\/notizia\//, "#");
+  const n = notizie.find(x => "#" + x.id === h); if (!n || !n.foto) return;
   const u = IMG(n.foto, 1200); if (giaPronte.has(u)) return;
   giaPronte.add(u); const im = new Image(); im.decoding = "async"; im.src = u;
 }
 ["pointerover", "touchstart", "focusin"].forEach(t => document.addEventListener(t, preparaFoto, { passive: true }));
+/* i link alle notizie sono indirizzi veri (/notizia/...) per Google e per chi li copia;
+   dentro il sito si aprono subito, senza ricaricare la pagina */
+document.addEventListener("click", e => {
+  const a = e.target.closest && e.target.closest('a[href^="/notizia/"]');
+  if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  location.hash = a.getAttribute("href").slice(9);
+});
 function testoLink(u) {
   if (/facebook\.com|fb\.watch/i.test(u)) return "Leggi su Facebook";
   if (/instagram\.com/i.test(u)) return "Guarda su Instagram";
@@ -1034,7 +1068,7 @@ function apri(n) {
   const cond = n.id ? condividi(n) : "";
   art.innerHTML = `<div class="meta"><span class="pill">${esc(n.tema)}</span>${n.data ? `<span>${lungo(n.data)}</span>` : ""}${n.id ? `<button type="button" class="cond-top" data-cond="su">${ICONA.cond} Condividi</button>` : ""}</div>
     <h1>${esc(n.titolo)}</h1>${n.sommario ? `<p class="sum">${ricco(n.sommario)}</p>` : ""}
-    ${n.foto ? imgTag(n.foto, 1200, ' class="art-img" fetchpriority="high"') : ""}
+    ${n.foto ? imgTag(n.foto, 1200, ` class="art-img" fetchpriority="high" alt="${esc(n.titolo)}"`).replace('alt="" ', "") : ""}
     ${(n.testo || "").split(/\n\s*\n/).filter(p => p.trim() && p.trim() !== (n.sommario || "").trim()).map(p => /^## /.test(p.trim()) ? `<h2>${ricco(p.trim().slice(3))}</h2>` : /^- /m.test(p.trim()) && p.trim().split("\n").every(r => /^- /.test(r.trim())) ? `<ul>${p.trim().split("\n").map(r => `<li>${ricco(r.trim().slice(2))}</li>`).join("")}</ul>` : `<p>${ricco(p).replace(/\n/g, "<br>")}</p>`).join("")}
     ${(n.galleria || []).length ? `<div class="galleria">${n.galleria.map((u, i) => `<button type="button" class="gal-foto" data-i="${i}" aria-label="Apri la foto ${i + 1}">${imgTag(u, 800, ' loading="lazy"')}</button>`).join("")}</div>` : ""}
     ${(n.link || []).length ? `<p class="art-link">${n.link.map((l, i) => `<a class="btn ${i ? "alt" : "main"}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.txt || testoLink(l.url))}</a>`).join("")}</p>` : ""}
@@ -1121,7 +1155,7 @@ function cercaPannello() {
   const parole = q.split(/\s+/);
   const v = notizie.filter(n => { const t = senzaAccenti([n.titolo, n.sommario, n.testo, n.tema].join(" ")); return parole.every(w => t.includes(w)); });
   cpN.textContent = v.length ? `${v.length} ${v.length === 1 ? "notizia trovata" : "notizie trovate"}` : "Nessuna notizia trovata. Prova con un'altra parola.";
-  cpL.innerHTML = v.map(n => `<a class="cp-item" href="#${n.id}">${n.foto ? imgTag(n.foto, 160, ' loading="lazy"') : `<span class="cp-noimg"></span>`}<span class="cp-txt"><b>${esc(n.titolo)}</b><small>${esc(n.tema)}${n.data ? " · " + lungo(n.data) : ""}</small></span></a>`).join("");
+  cpL.innerHTML = v.map(n => `<a class="cp-item" href="/notizia/${n.id}">${n.foto ? imgTag(n.foto, 160, ' loading="lazy"') : `<span class="cp-noimg"></span>`}<span class="cp-txt"><b>${esc(n.titolo)}</b><small>${esc(n.tema)}${n.data ? " · " + lungo(n.data) : ""}</small></span></a>`).join("");
 }
 function apriCerca() {
   cp.hidden = false; document.body.style.overflow = "hidden";

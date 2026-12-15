@@ -72,7 +72,7 @@ export default async (request, context) => {
       n = csv ? notizieDalFoglio(csv).find(x => x.id === id) : null;
     }
     if (n) {
-      const titolo = piano(n.titolo);
+      const titolo = piano(n.titolo).replace(/\s+/g, " ").trim();
       let descr = piano(n.sommario || n.testo).replace(/\s+/g, " ").trim();
       if (descr.length > 200) descr = descr.slice(0, 197).replace(/\s+\S*$/, "") + "…";
       const link = SITO + "/notizia/" + n.id;
@@ -86,6 +86,13 @@ export default async (request, context) => {
       if (n.foto) sost(/<meta property="og:image"[^>]*>/, `<meta property="og:image" content="${attr(n.foto)}">`);
       sost(/<link rel="canonical"[^>]*>/, `<link rel="canonical" href="${attr(link)}">`);
       sost(/<meta name="twitter:card"[^>]*>/, `<meta name="twitter:card" content="summary_large_image">`);
+      /* scheda "articolo" per Google */
+      const ld = { "@context": "https://schema.org", "@type": "NewsArticle", headline: titolo.slice(0, 110), description: descr,
+        datePublished: n.data, dateModified: (n.modificato || n.data || "").slice(0, 10), mainEntityOfPage: link,
+        image: n.foto ? [n.foto] : [SITO + "/img/oleg.jpg"],
+        author: { "@type": "Person", name: "Oleg Bartolini", url: SITO + "/" },
+        publisher: { "@type": "Person", name: "Oleg Bartolini", url: SITO + "/" } };
+      html = html.replace("</head>", `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script>\n</head>`);
     }
   } catch (e) { /* se il foglio non risponde, resta l'anteprima generale del sito */ }
   return new Response(html, { status: 200, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=0, must-revalidate", "netlify-cdn-cache-control": "public, max-age=300" } });

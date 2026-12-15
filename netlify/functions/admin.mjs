@@ -4,7 +4,7 @@
 import {
   json, errore, leggiDati, scriviDati, VUOTO, leggiUtenti, salvaUtenti, pubblico, passwordGiusta, nuovaImpronta,
   passwordCasuale, cookieSessione, cookieUscita, chiSei, dalPannello, testo, dataISO, link, fotoOk, slug, nuovoId, leggiCSV,
-  norm, pulisciAtto, sincronizzaAtti
+  norm, pulisciAtto, sincronizzaAtti, archivio
 } from "./_comune/comune.mjs";
 
 const FOGLIO = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTsbM6PfC3ogxct0drD5LScDCwalsIzkJSF5WmSYBk5A9q34H3upzsd4L56U-12c1CRHMAVyrGDsIVb/pub";
@@ -70,9 +70,20 @@ export default async (req) => {
 
   /* --- entrata e uscita --- */
   if (via === "entra" && metodo === "POST") {
+    /* dopo 8 tentativi sbagliati sullo stesso nome utente, blocco di 15 minuti */
+    const nomeUt = norm(corpo.utente).slice(0, 60), st = archivio("accessi");
+    const tent = (await st.get("tentativi", { type: "json" })) || {}, ora = Date.now(), FINESTRA = 15 * 60 * 1000;
+    const mio = tent[nomeUt] && ora - tent[nomeUt].dal < FINESTRA ? tent[nomeUt] : { n: 0, dal: ora };
+    if (mio.n >= 8) { await aspetta(900); return errore("Troppi tentativi sbagliati: riprova tra 15 minuti", 429); }
     const utenti = await leggiUtenti();
-    const u = utenti.find(x => x.utente === norm(corpo.utente));
-    if (!u || !(await passwordGiusta(u, String(corpo.password || "")))) { await aspetta(900); return errore("Utente o password sbagliati", 401); }
+    const u = utenti.find(x => x.utente === nomeUt);
+    if (!u || !(await passwordGiusta(u, String(corpo.password || "")))) {
+      mio.n++; tent[nomeUt] = mio;
+      for (const k of Object.keys(tent)) if (ora - tent[k].dal >= FINESTRA) delete tent[k];
+      await st.setJSON("tentativi", tent);
+      await aspetta(900); return errore("Utente o password sbagliati", 401);
+    }
+    if (tent[nomeUt]) { delete tent[nomeUt]; await st.setJSON("tentativi", tent); }
     return json({ utente: pubblico(u) }, 200, { "set-cookie": await cookieSessione(u) });
   }
   if (via === "esci") return json({ ok: true }, 200, { "set-cookie": cookieUscita() });

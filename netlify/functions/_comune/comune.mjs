@@ -2,6 +2,7 @@
    L'archivio è Netlify Blobs (spazio dati privato del sito su Netlify). */
 
 import { getStore } from "@netlify/blobs";
+import { purgeCache } from "@netlify/functions";
 import crypto from "node:crypto";
 
 /* ---------- archivio ---------- */
@@ -21,7 +22,14 @@ export async function scriviDati(d, chi, cosa) {
     d.registro = [{ quando: d.aggiornato, chi: chi.nome, cosa }, ...(d.registro || [])].slice(0, 100);
   }
   await contenuti().setJSON("dati", d);
+  await svuotaCopia();
   return d;
+}
+
+/* la copia dei contenuti tenuta da Netlify si rinnova subito dopo ogni modifica */
+export const ETICHETTA_CONTENUTI = "contenuti";
+export async function svuotaCopia() {
+  try { await purgeCache({ tags: [ETICHETTA_CONTENUTI] }); } catch (e) { console.log("Svuotamento copia non riuscito:", e.message); }
 }
 
 /* ---------- risposte ---------- */
@@ -158,8 +166,9 @@ export async function attiDalFoglio() {
     const t = await r.text();
     if (/^\s*</.test(t)) throw new Error("risposta non valida");
     const lista = attiDaCSV(leggiCSV(t)).map((a, i) => ({ ...a, id: "f" + i, origine: "foglio" }));
-    await s.setJSON("atti-foglio", { lista, quando: new Date().toISOString() });
-    return { lista, ok: true };
+    const prima = await s.get("atti-foglio", { type: "json" });
+    if (!prima || JSON.stringify(prima.lista) !== JSON.stringify(lista)) await s.setJSON("atti-foglio", { lista, quando: new Date().toISOString() });
+    return { lista, ok: true, cambiato: !prima || JSON.stringify(prima.lista) !== JSON.stringify(lista) };
   } catch (e) {
     const c = await s.get("atti-foglio", { type: "json" });
     return { lista: c ? c.lista : [], ok: false };
@@ -168,6 +177,11 @@ export async function attiDalFoglio() {
 /* Il Foglio serve per INSERIRE gli atti (comodo quando sono tanti); il pannello per GESTIRLI.
    Ogni riga nuova del Foglio entra una volta sola nel pannello; da lì in poi si modifica o si
    elimina solo dal pannello (un atto eliminato non rientra, anche se la riga resta nel Foglio). */
+/* l'ultima copia letta del Foglio, senza chiedere a Google (veloce) */
+export async function attiFoglioSalvati() {
+  const c = await archivio("contenuti").get("atti-foglio", { type: "json" });
+  return c ? c.lista : [];
+}
 export function attiNuoviDalFoglio(d, foglio) {
   const visti = new Set(d.attiVisti || []);
   const nelPannello = new Set(d.atti.map(chiaveAtto));
@@ -177,6 +191,7 @@ export async function sincronizzaAtti(d) {
   if (!d.migrato) return 0;
   const f = await attiDalFoglio();
   if (!f.ok) return 0;
+  if (f.cambiato) await svuotaCopia(); /* righe del Foglio cambiate: il sito le mostra subito */
   const nuovi = attiNuoviDalFoglio(d, f.lista);
   const visti = new Set(d.attiVisti || []), primaVisti = visti.size;
   f.lista.forEach(a => visti.add(chiaveAtto(a)));
