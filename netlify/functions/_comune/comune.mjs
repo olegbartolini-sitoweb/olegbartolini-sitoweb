@@ -202,3 +202,38 @@ export async function sincronizzaAtti(d) {
   await scriviDati(d, nuovi.length ? { nome: "Foglio Google" } : null, nuovi.length ? `Ha aggiunto ${nuovi.length} ${nuovi.length === 1 ? "atto" : "atti"} dalla scheda ATTI PRESENTATI` : null);
   return nuovi.length;
 }
+
+/* ---------- notizie leggere per l'elenco del sito ---------- */
+const pianoTesto = t => String(t || "").replace(/\*\*(?=\S)([\s\S]+?)\*\*/g, "$1").replace(/(^|[^*\w])\*(?=\S)([^*\n]+?)\*(?![*\w])/g, "$1$2").replace(/(^|[^\w/])_(?=\S)([^_\n]+?)_(?![\w])/g, "$1$2");
+export function estratto(n, max = 220) {
+  let t = pianoTesto(n.testo).replace(/^## .*$/gm, "").replace(/^- /gm, "").replace(/\s+/g, " ").trim();
+  if (t.length > max) t = t.slice(0, max).replace(/\s+\S*$/, "") + "…";
+  return t;
+}
+/* nell'elenco tutto tranne il testo completo, che arriva solo quando si apre la notizia */
+export const notiziaLeggera = ({ autore, creato, testo, ...n }) => ({ ...n, estratto: estratto({ testo }) });
+
+/* ---------- foto pronte: Netlify le ridimensiona prima che arrivi il primo visitatore ---------- */
+export const MISURE = [640, 1200];
+const remota = u => /^https:\/\/\S+$/i.test(u || "");
+const driveURL = u => { const d = (u || "").match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]+)/); return d ? "https://lh3.googleusercontent.com/d/" + d[1] + "=w1600" : u; };
+export async function preparaFoto(notizie, limite = 40) {
+  const sito = process.env.URL || "https://olegbartolini.it";
+  const st = archivio("contenuti");
+  const pronte = new Set((await st.get("foto-pronte", { type: "json" })) || []);
+  const da = [];
+  for (const n of notizie) for (const u of [n.foto, ...(n.galleria || [])]) {
+    const v = driveURL(u);
+    if (remota(v) && !pronte.has(v)) da.push(v);
+  }
+  const giro = [...new Set(da)].slice(0, limite);
+  let fatte = 0;
+  await Promise.all(giro.map(async u => {
+    const esiti = await Promise.all(MISURE.map(w =>
+      fetch(`${sito}/.netlify/images?url=${encodeURIComponent(u)}&w=${w}&q=72`, { headers: { accept: "image/avif,image/webp,image/*" }, signal: AbortSignal.timeout(20000) })
+        .then(r => r.ok).catch(() => false)));
+    if (esiti.every(Boolean)) { pronte.add(u); fatte++; }
+  }));
+  if (fatte) await st.setJSON("foto-pronte", [...pronte].slice(-2000));
+  return fatte;
+}

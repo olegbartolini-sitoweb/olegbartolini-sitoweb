@@ -1,13 +1,14 @@
 /* Contenuti del sito per i visitatori (notizie, atti, testi, valori).
-   Risponde senza chiedere nulla a Google (veloce). Netlify ne tiene una copia pronta, che si
-   rinnova da sola appena si pubblica dal pannello o cambia la scheda ATTI PRESENTATI. */
-import { leggiDati, json, attiFoglioSalvati, attiNuoviDalFoglio, ETICHETTA_CONTENUTI } from "./_comune/comune.mjs";
+   Le notizie arrivano senza il testo completo (lo prende /api/notizia/... quando si apre):
+   così l'elenco resta leggero anche con centinaia di notizie.
+   Netlify ne tiene una copia pronta, rinnovata appena si pubblica dal pannello. */
+import { leggiDati, json, attiFoglioSalvati, attiNuoviDalFoglio, notiziaLeggera, ETICHETTA_CONTENUTI } from "./_comune/comune.mjs";
 
 export default async () => {
   const [d, foglio] = await Promise.all([leggiDati(), attiFoglioSalvati()]);
   const fuori = {
     migrato: !!d.migrato, aggiornato: d.aggiornato,
-    notizie: d.notizie.map(({ autore, creato, modificato, ...n }) => ({ ...n, modificato })),
+    notizie: d.notizie.map(notiziaLeggera),
     /* le righe nuove del Foglio compaiono subito; entrano nel pannello alla prossima sincronizzazione */
     atti: [...d.atti, ...attiNuoviDalFoglio(d, foglio)].map(({ origine, ...a }) => a),
     impostazioni: d.impostazioni, valori: d.valori

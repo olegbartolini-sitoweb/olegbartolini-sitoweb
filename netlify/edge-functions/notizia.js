@@ -73,7 +73,7 @@ export default async (request, context) => {
     }
     if (n) {
       const titolo = piano(n.titolo).replace(/\s+/g, " ").trim();
-      let descr = piano(n.sommario || n.testo).replace(/\s+/g, " ").trim();
+      let descr = piano(n.sommario || n.estratto || n.testo).replace(/\s+/g, " ").trim();
       if (descr.length > 200) descr = descr.slice(0, 197).replace(/\s+\S*$/, "") + "…";
       const link = SITO + "/notizia/" + n.id;
       const sost = (re, nuovo) => { html = re.test(html) ? html.replace(re, nuovo) : html.replace("</head>", nuovo + "\n</head>"); };

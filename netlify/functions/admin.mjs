@@ -4,7 +4,7 @@
 import {
   json, errore, leggiDati, scriviDati, VUOTO, leggiUtenti, salvaUtenti, pubblico, passwordGiusta, nuovaImpronta,
   passwordCasuale, cookieSessione, cookieUscita, chiSei, dalPannello, testo, dataISO, link, fotoOk, slug, nuovoId, leggiCSV,
-  norm, pulisciAtto, sincronizzaAtti, archivio
+  norm, pulisciAtto, sincronizzaAtti, archivio, preparaFoto
 } from "./_comune/comune.mjs";
 
 const FOGLIO = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTsbM6PfC3ogxct0drD5LScDCwalsIzkJSF5WmSYBk5A9q34H3upzsd4L56U-12c1CRHMAVyrGDsIVb/pub";
@@ -116,6 +116,8 @@ export default async (req) => {
     if (i >= 0) { n.id = d.notizie[i].id; n.creato = d.notizie[i].creato; d.notizie[i] = { ...n, modificato: new Date().toISOString(), autore: io.nome }; }
     else { n.id = idNotizia(n, new Set(d.notizie.map(x => x.id))); d.notizie.push({ ...n, creato: new Date().toISOString(), autore: io.nome }); }
     await scriviDati(d, io, (i >= 0 ? "Ha modificato la notizia «" : "Ha pubblicato la notizia «") + n.titolo + "»");
+    /* prepara subito le foto della notizia, così il primo visitatore non aspetta (max 8 secondi) */
+    await Promise.race([preparaFoto([n]).catch(() => 0), new Promise(r => setTimeout(r, 8000))]);
     return json({ notizia: d.notizie.find(x => x.id === n.id) });
   }
   if (via === "notizia/elimina") {

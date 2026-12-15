@@ -501,14 +501,12 @@ nav.menu a { white-space: nowrap; }
 /* titolo della notizia principale con lo stesso carattere delle altre */
 .feat-main h3, .feat-main.vert h3 { font-family: var(--body); font-weight: 800; letter-spacing: -.01em; line-height: 1.15; font-size: clamp(21px, 2.3vw, 28px); }
 
-/* contrasto leggibile (WCAG AA) per il testo bianco sull'arancione */
-:root { --coral-testo: #cf4410; }
-.year, .card.coral, .fact.c, .nl, .tema.t6, .chips a:nth-child(3n) { background: var(--coral-testo); }
 /* aree da toccare più comode sul telefono */
 form .check input[type=checkbox], .nl-check input[type=checkbox] { width: 22px; height: 22px; margin-top: 1px; flex: none; accent-color: var(--accent); }
 .nl-check button { padding: 4px 0; }
 form .check button { padding: 4px 0; }
 .foot nav a, .foot nav button { display: inline-block; padding: 10px 6px; }
+.reader #article .carica-testo { color: var(--muted); }
 </style>
 
 <header class="top">
@@ -872,7 +870,8 @@ function IMG(u, w) {
   if (!SU_NETLIFY) return u;
   const src = /^foto-notizie\//.test(u) ? "/" + u : u;
   if (!/^(https:\/\/|\/)/.test(src)) return u;
-  return "/.netlify/images?url=" + encodeURIComponent(src) + "&w=" + w + "&q=72";
+  const W = w <= 700 ? 640 : w <= 1200 ? 1200 : 1600; /* sempre le stesse misure: le prepara anche il server */
+  return "/.netlify/images?url=" + encodeURIComponent(src) + "&w=" + W + "&q=72";
 }
 const RIPIEGO = `onerror="if(this.dataset.o&&this.src!==this.dataset.o){this.src=this.dataset.o}"`;
 const imgTag = (u, w, extra) => `<img src="${esc(IMG(u, w))}" data-o="${esc(u)}" ${RIPIEGO} decoding="async" alt=""${extra || ""}>`;
@@ -915,6 +914,7 @@ const foto = (u, lazy, w) => imgTag(u, w || 640, ` class="thumb"${lazy ? ' loadi
 /* se manca il sommario, le prime righe del testo */
 function estratto(n) {
   if (n.sommario) return piano(n.sommario);
+  if (n.testo === undefined && n.estratto) return n.estratto;
   let t = piano(n.testo || "").replace(/^## .*$/gm, "").replace(/^- /gm, "").replace(/\s+/g, " ").trim();
   if (t.length > 170) t = t.slice(0, 170).replace(/\s+\S*$/, "") + "…";
   return t;
@@ -1004,7 +1004,9 @@ const giaPronte = new Set();
 function preparaFoto(e) {
   const a = e.target.closest && e.target.closest('a[href^="#"], a[href^="/notizia/"]'); if (!a) return;
   const h = a.getAttribute("href").replace(/^\/notizia\//, "#");
-  const n = notizie.find(x => "#" + x.id === h); if (!n || !n.foto) return;
+  const n = notizie.find(x => "#" + x.id === h); if (!n) return;
+  if (n.id && typeof n.testo !== "string") prendiTesto(n).catch(() => {});
+  if (!n.foto) return;
   const u = IMG(n.foto, 1200); if (giaPronte.has(u)) return;
   giaPronte.add(u); const im = new Image(); im.decoding = "async"; im.src = u;
 }
@@ -1063,12 +1065,28 @@ art.addEventListener("click", e => {
   if ((b.dataset.cond === "nativo" || b.dataset.cond === "su") && navigator.share) { navigator.share({ title: n.titolo, text: n.titolo, url }).catch(() => {}); return; }
   document.getElementById("condividi").scrollIntoView({ behavior: "smooth", block: "center" });
 });
+/* testo completo delle notizie: arriva quando la notizia si apre (o appena ci si posa sopra) */
+const testiCaricati = new Map(), testiInArrivo = new Map();
+function prendiTesto(n) {
+  if (typeof n.testo === "string") return Promise.resolve(n.testo);
+  if (testiCaricati.has(n.id)) return Promise.resolve(n.testo = testiCaricati.get(n.id));
+  if (!testiInArrivo.has(n.id)) testiInArrivo.set(n.id, fetch("/api/notizia/" + encodeURIComponent(n.id))
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then(x => { testiCaricati.set(n.id, x.testo || ""); return x.testo || ""; })
+    .finally(() => testiInArrivo.delete(n.id)));
+  return testiInArrivo.get(n.id).then(t => (n.testo = t));
+}
 function apri(n) {
+  if (n.id && typeof n.testo !== "string") {
+    prendiTesto(n).then(() => { if (artCorrente === n && !reader.hidden) { const y = reader.scrollTop; apri(n); reader.scrollTop = y; } })
+      .catch(() => { if (artCorrente === n) { const c = art.querySelector(".carica-testo"); if (c) c.textContent = "Il testo non si è caricato. Chiudi e riapri la notizia."; } });
+  }
   ultimo = document.activeElement;
   const cond = n.id ? condividi(n) : "";
   art.innerHTML = `<div class="meta"><span class="pill">${esc(n.tema)}</span>${n.data ? `<span>${lungo(n.data)}</span>` : ""}${n.id ? `<button type="button" class="cond-top" data-cond="su">${ICONA.cond} Condividi</button>` : ""}</div>
     <h1>${esc(n.titolo)}</h1>${n.sommario ? `<p class="sum">${ricco(n.sommario)}</p>` : ""}
     ${n.foto ? imgTag(n.foto, 1200, ` class="art-img" fetchpriority="high" alt="${esc(n.titolo)}"`).replace('alt="" ', "") : ""}
+    ${typeof n.testo !== "string" && n.id ? `<p class="carica-testo">${esc(n.estratto || "")}</p><p class="carica-testo" aria-live="polite">Caricamento del testo…</p>` : ""}
     ${(n.testo || "").split(/\n\s*\n/).filter(p => p.trim() && p.trim() !== (n.sommario || "").trim()).map(p => /^## /.test(p.trim()) ? `<h2>${ricco(p.trim().slice(3))}</h2>` : /^- /m.test(p.trim()) && p.trim().split("\n").every(r => /^- /.test(r.trim())) ? `<ul>${p.trim().split("\n").map(r => `<li>${ricco(r.trim().slice(2))}</li>`).join("")}</ul>` : `<p>${ricco(p).replace(/\n/g, "<br>")}</p>`).join("")}
     ${(n.galleria || []).length ? `<div class="galleria">${n.galleria.map((u, i) => `<button type="button" class="gal-foto" data-i="${i}" aria-label="Apri la foto ${i + 1}">${imgTag(u, 800, ' loading="lazy"')}</button>`).join("")}</div>` : ""}
     ${(n.link || []).length ? `<p class="art-link">${n.link.map((l, i) => `<a class="btn ${i ? "alt" : "main"}" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.txt || testoLink(l.url))}</a>`).join("")}</p>` : ""}
@@ -1133,6 +1151,26 @@ if (paginaNotizie) {
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !paginaNotizie.hidden && reader.hidden) chiudiNotizie(); }, true);
 }
 const cercaN = document.getElementById("cerca-notizie");
+/* ricerca: subito su titoli e prime righe; poi, sul sito vero, anche nel testo completo (dal server) */
+const semplice = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const ricerche = new Map(); let attesaRicerca;
+function trovaNotizie(q, mostra) {
+  q = semplice(q).trim();
+  const parole = q.split(/\s+/).filter(Boolean);
+  const locale = notizie.filter(n => { const t = semplice([n.titolo, n.sommario, typeof n.testo === "string" ? n.testo : n.estratto, n.tema].join(" ")); return parole.every(w => t.includes(w)); });
+  mostra(locale);
+  if (!SU_NETLIFY || !notizie.some(n => typeof n.testo !== "string") || q.length < 2) return;
+  clearTimeout(attesaRicerca);
+  attesaRicerca = setTimeout(() => {
+    const p = ricerche.get(q) || fetch("/api/cerca?q=" + encodeURIComponent(q)).then(r => r.ok ? r.json() : { id: [] }).then(x => x.id || []).catch(() => []);
+    ricerche.set(q, p);
+    p.then(ids => {
+      const tutti = new Set([...locale.map(n => n.id), ...ids]);
+      const v = notizie.filter(n => tutti.has(n.id));
+      if (v.length !== locale.length) mostra(v, q);
+    });
+  }, 250);
+}
 function cercaNotizie() {
   const q = cercaN.value.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   const ris = document.getElementById("cerca-risultati"), nr = document.getElementById("cerca-n");
@@ -1140,10 +1178,11 @@ function cercaNotizie() {
   document.getElementById("temi-blocchi").hidden = attivo; document.getElementById("temi-salta").hidden = attivo;
   ris.hidden = !attivo; nr.hidden = !attivo;
   if (!attivo) return;
-  const parole = q.split(/\s+/);
-  const v = notizie.filter(n => { const t = [n.titolo, n.sommario, n.testo, n.tema].join(" ").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); return parole.every(w => t.includes(w)); });
-  nr.textContent = v.length ? `${v.length} ${v.length === 1 ? "notizia trovata" : "notizie trovate"}` : "Nessuna notizia trovata. Prova con un'altra parola.";
-  ris.innerHTML = v.map(n => card(n)).join("");
+  trovaNotizie(q, (v, qq) => {
+    if (qq && semplice(cercaN.value).trim() !== qq) return;
+    nr.textContent = v.length ? `${v.length} ${v.length === 1 ? "notizia trovata" : "notizie trovate"}` : "Nessuna notizia trovata. Prova con un'altra parola.";
+    ris.innerHTML = v.map(n => card(n)).join("");
+  });
 }
 if (cercaN) cercaN.addEventListener("input", cercaNotizie);
 /* ricerca dalla lente: elenco dei risultati in un riquadro, senza cambiare pagina */
@@ -1152,10 +1191,11 @@ const senzaAccenti = t => (t || "").toLowerCase().normalize("NFD").replace(/[\u0
 function cercaPannello() {
   const q = senzaAccenti(cpQ.value.trim());
   if (!q) { cpN.textContent = "Scrivi una o più parole: ti mostro le notizie che le contengono."; cpL.innerHTML = ""; return; }
-  const parole = q.split(/\s+/);
-  const v = notizie.filter(n => { const t = senzaAccenti([n.titolo, n.sommario, n.testo, n.tema].join(" ")); return parole.every(w => t.includes(w)); });
-  cpN.textContent = v.length ? `${v.length} ${v.length === 1 ? "notizia trovata" : "notizie trovate"}` : "Nessuna notizia trovata. Prova con un'altra parola.";
-  cpL.innerHTML = v.map(n => `<a class="cp-item" href="/notizia/${n.id}">${n.foto ? imgTag(n.foto, 160, ' loading="lazy"') : `<span class="cp-noimg"></span>`}<span class="cp-txt"><b>${esc(n.titolo)}</b><small>${esc(n.tema)}${n.data ? " · " + lungo(n.data) : ""}</small></span></a>`).join("");
+  trovaNotizie(q, (v, qq) => {
+    if (qq && semplice(cpQ.value).trim() !== qq) return;
+    cpN.textContent = v.length ? `${v.length} ${v.length === 1 ? "notizia trovata" : "notizie trovate"}` : "Nessuna notizia trovata. Prova con un'altra parola.";
+    cpL.innerHTML = v.map(n => `<a class="cp-item" href="/notizia/${n.id}">${n.foto ? imgTag(n.foto, 160, ' loading="lazy"') : `<span class="cp-noimg"></span>`}<span class="cp-txt"><b>${esc(n.titolo)}</b><small>${esc(n.tema)}${n.data ? " · " + lungo(n.data) : ""}</small></span></a>`).join("");
+  });
 }
 function apriCerca() {
   cp.hidden = false; document.body.style.overflow = "hidden";
@@ -1363,7 +1403,7 @@ function avviaFogli() {
   }
 }
 function usaPannello(d) {
-  disegna(d.notizie.map(n => ({ id: n.id, data: n.data, tema: n.tema || "Notizie", titolo: n.titolo, sommario: n.sommario || "", testo: n.testo || "",
+  disegna(d.notizie.map(n => ({ id: n.id, data: n.data, tema: n.tema || "Notizie", titolo: n.titolo, sommario: n.sommario || "", testo: typeof n.testo === "string" ? n.testo : testiCaricati.get(n.id), estratto: n.estratto || "",
     foto: fotoURL(n.foto), galleria: (n.galleria || []).map(fotoURL).filter(Boolean),
     link: (n.link || []).map(l => ({ url: sicuro(l.url), txt: l.txt || "" })).filter(l => l.url) })));
   disegnaAtti(d.atti.map(a => ({ data: a.data, tipo: a.tipo || "Atto", titolo: a.titolo, descrizione: a.descrizione || "", esito: a.esito || "", pdf: sicuro(a.pdf) })));
