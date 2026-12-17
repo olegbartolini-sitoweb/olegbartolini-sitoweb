@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 /* Pannello di gestione: tutte le richieste di /api/admin/...
    Accesso con utente e password; ogni modifica resta nel registro con il nome di chi l'ha fatta. */
 
@@ -131,6 +132,14 @@ export default async (req) => {
     });
   }
 
+  if (via === "drive" && metodo === "GET") {
+    if (!admin) return errore("Solo l'amministratore può farlo", 403);
+    const st = archivio("accessi");
+    let cfg = await st.get("drive", { type: "json" });
+    if (!cfg) { cfg = { segreto: crypto.randomBytes(24).toString("base64url"), url: "" }; await st.setJSON("drive", cfg); }
+    return json(cfg);
+  }
+
   if (via === "utenti/elenco") return admin ? json({ utenti: (await leggiUtenti()).map(pubblico) }) : errore("Solo l'amministratore può farlo", 403);
 
   if (metodo !== "POST") return errore("Non trovato", 404);
@@ -194,6 +203,17 @@ export default async (req) => {
   }
 
   /* --- la propria password --- */
+  /* --- Google Drive per i file degli atti ---
+     Il file va dal browser direttamente allo script Google dell'account scelto, con un
+     "biglietto" firmato valido 10 minuti: il segreto resta qui e nello script. */
+  if (via === "drive/biglietto") {
+    const cfg = await archivio("accessi").get("drive", { type: "json" });
+    if (!cfg || !cfg.url) return errore("Google Drive non è ancora collegato: l'amministratore lo collega da «Il mio account».", 409);
+    const corpo = Buffer.from(JSON.stringify({ scad: Date.now() + 10 * 60 * 1000, chi: io.utente })).toString("base64url");
+    const firma = crypto.createHmac("sha256", cfg.segreto).update(corpo).digest("base64url");
+    return json({ url: cfg.url, biglietto: corpo + "." + firma });
+  }
+
   if (via === "password") {
     const nuova = String(corpo.nuova || "");
     if (nuova.length < 10) return errore("La nuova password deve avere almeno 10 caratteri");
@@ -207,6 +227,14 @@ export default async (req) => {
   /* ---------- da qui in poi solo l'amministratore ---------- */
   if (!admin) return errore("Solo l'amministratore può farlo", 403);
 
+  if (via === "drive/collega") {
+    const st = archivio("accessi"), cfg = await st.get("drive", { type: "json" });
+    if (!cfg) return errore("Ricarica la pagina e riprova");
+    const url = testo(corpo.url, 300);
+    if (url && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) return errore("L'indirizzo deve essere quello dell'app web, che finisce con /exec");
+    cfg.url = url; await st.setJSON("drive", cfg);
+    return json({ ok: true });
+  }
   if (via === "utenti/nuovo") {
     const utenti = await leggiUtenti();
     const nome = testo(corpo.nome, 80), utente = slug(corpo.utente || corpo.nome).replace(/-/g, ".").slice(0, 40);

@@ -104,6 +104,7 @@ main { padding: 20px 0 80px; }
 .griglia-foto .f { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--bg); }
 .griglia-foto img { width: 100%; height: 100%; object-fit: cover; }
 .griglia-foto button { position: absolute; top: 4px; right: 4px; border: 0; width: 28px; height: 28px; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; cursor: pointer; font-size: 15px; line-height: 1; }
+.campo-pdf { display: flex; flex-direction: column; gap: 8px; }
 .pulsante-link { display: grid; grid-template-columns: 2fr 1fr; gap: 8px; }
 @media (max-width: 560px) { .pulsante-link { grid-template-columns: 1fr; } }
 .azioni { position: sticky; bottom: 0; display: flex; gap: 8px; flex-wrap: wrap; padding: 12px 0 calc(12px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, var(--bg) 30%); }
@@ -253,8 +254,24 @@ async function caricaFoto(file) {
   if (!r.ok) throw new Error(j.errore || "Caricamento non riuscito");
   return j.url;
 }
-function sceltaFile(multipli) {
-  return new Promise(ok => { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; i.multiple = !!multipli; i.onchange = () => ok([...i.files]); i.click(); });
+function sceltaFile(multipli, tipi) {
+  return new Promise(ok => { const i = document.createElement("input"); i.type = "file"; i.accept = tipi || "image/*"; i.multiple = !!multipli; i.onchange = () => ok([...i.files]); i.click(); });
+}
+
+/* ================= Google Drive (file degli atti) ================= */
+const SCRIPT_DRIVE = "/* Riceve i file degli atti dal pannello di olegbartolini.it e li salva su questo Google Drive.\n   Il file viene condiviso \"chiunque abbia il link pu\u00f2 visualizzare\" e il link torna al pannello. */\nconst SEGRETO = \"@@SEGRETO@@\";\nconst CARTELLA = \"\"; /* facoltativo: l'ID di una cartella del tuo Drive. Vuoto = cartella \"Atti consiliari - sito\" */\n\nfunction doPost(e) {\n  try {\n    const d = JSON.parse(e.postData.contents);\n    verifica(d.biglietto);\n    if (d.prova) return risposta({ ok: true, account: Session.getEffectiveUser().getEmail() });\n    if (!d.dati) throw new Error(\"Nessun file ricevuto\");\n    const nome = String(d.nome || \"atto.pdf\").replace(/[\\\\/:*?\"<>|]+/g, \" \").slice(0, 150);\n    const file = cartella().createFile(Utilities.newBlob(Utilities.base64Decode(d.dati), d.tipo || \"application/pdf\", nome));\n    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);\n    return risposta({ ok: true, url: file.getUrl(), id: file.getId() });\n  } catch (err) {\n    return risposta({ ok: false, errore: String(err && err.message || err) });\n  }\n}\n\nfunction verifica(biglietto) {\n  const parti = String(biglietto || \"\").split(\".\");\n  const corpo = parti[0], firma = parti[1];\n  const atteso = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(corpo || \"\", SEGRETO, Utilities.Charset.UTF_8)).replace(/=+$/, \"\");\n  if (!corpo || firma !== atteso) throw new Error(\"Collegamento non valido: ricopia il codice dal pannello\");\n  const info = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(corpo + \"===\".slice((corpo.length + 3) % 4))).getDataAsString());\n  if (!info.scad || info.scad < Date.now()) throw new Error(\"Tempo scaduto: riprova a caricare il file\");\n}\n\nfunction cartella() {\n  if (CARTELLA) return DriveApp.getFolderById(CARTELLA);\n  const trovate = DriveApp.getFoldersByName(\"Atti consiliari - sito\");\n  return trovate.hasNext() ? trovate.next() : DriveApp.createFolder(\"Atti consiliari - sito\");\n}\n\nfunction risposta(o) {\n  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);\n}\n";
+function base64(file) {
+  return new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = () => ko(new Error("File non leggibile")); r.readAsDataURL(file); });
+}
+async function mandaAlloScript(dati) {
+  const { url, biglietto } = await api("drive/biglietto", {});
+  const r = await fetch(url, { method: "POST", headers: { "content-type": "text/plain;charset=utf-8" }, body: JSON.stringify({ biglietto, ...dati }) });
+  let j; try { j = await r.json(); } catch { throw new Error("Google Drive non ha risposto come previsto: controlla che l'app web sia pubblicata per «Chiunque»"); }
+  if (!j.ok) throw new Error(j.errore || "Caricamento non riuscito");
+  return j;
+}
+async function caricaSuDrive(file, nome) {
+  return (await mandaAlloScript({ nome, tipo: file.type || "application/pdf", dati: await base64(file) })).url;
 }
 
 /* ================= stato ================= */
@@ -467,7 +484,8 @@ function editorAtto(a) {
       <label class="campo">Descrizione <small>Una riga che spiega cosa chiede.</small><textarea name="descrizione" rows="3">${esc(a.descrizione)}</textarea></label>
       <div class="riga">
         <label class="campo">Esito<input type="text" name="esito" list="esiti" value="${esc(a.esito)}"><small>Vuoto se in attesa.</small></label>
-        <label class="campo">Link al PDF<input type="url" name="pdf" value="${esc(a.pdf)}" placeholder="https://drive.google.com/…"></label>
+        <div class="campo-pdf"><label class="campo">File dell'atto <small>Caricalo qui: va sul Google Drive collegato e il link si inserisce da solo.</small><input type="url" name="pdf" value="${esc(a.pdf)}" placeholder="https://drive.google.com/…"></label>
+          <div class="strumenti"><button type="button" class="btn piccolo" id="pdf-carica">Carica il file</button>${a.pdf ? `<a class="btn piccolo" href="${esc(a.pdf)}" target="_blank" rel="noopener" id="pdf-vedi">Apri ↗</a>` : ""}</div></div>
       </div>
       <datalist id="esiti"><option value="Approvato"><option value="Respinto"><option value="Risposta ricevuta"><option value="Ritirato"></datalist>
     </div>
@@ -475,6 +493,16 @@ function editorAtto(a) {
     </form>`;
   const f = $("#ed");
   $("#indietro").onclick = () => vai("atti");
+  $("#pdf-carica").onclick = async () => {
+    const [file] = await sceltaFile(false, ".pdf,.doc,.docx,.odt,image/*"); if (!file) return;
+    if (file.size > 25 * 1024 * 1024) return avviso("Il file è troppo grande (massimo 25 MB)", true);
+    await conAttesa($("#pdf-carica"), async () => {
+      const data = f.data.value || oggi(), tipo = f.tipo.value.trim() || "Atto", titolo = f.titolo.value.trim() || file.name.replace(/\.[^.]+$/, "");
+      const est = (file.name.match(/\.[^.]+$/) || [".pdf"])[0].toLowerCase();
+      f.pdf.value = await caricaSuDrive(file, `${data} ${tipo} - ${titolo}`.slice(0, 140) + est);
+      avviso("File caricato su Google Drive");
+    });
+  };
   f.onsubmit = e => {
     e.preventDefault();
     if (f.pdf.value.trim() && !/^https:\/\//.test(f.pdf.value.trim())) return avviso("Il link deve iniziare con https://", true);
@@ -667,10 +695,40 @@ SEZIONI.account = () => {
       <label class="campo">Nuova password <small>Almeno 10 caratteri.</small><input type="password" name="nuova" autocomplete="new-password" minlength="10" required></label>
       <div><button class="btn main" type="submit">Cambia password</button></div>
     </form>
+    ${IO.ruolo === "admin" ? `<div class="scheda gruppo" id="drive" style="margin-top:18px"><h3>Google Drive per i file degli atti</h3><p class="vuoto" style="padding:8px;text-align:left"><span class="carica"></span></p></div>` : ""}
     <div style="margin-top:18px"><button class="btn danger" id="esci">Esci dal pannello</button></div>`;
   $("#cp").onsubmit = e => { e.preventDefault(); const f = e.target; conAttesa(f.querySelector("button"), async () => { await api("password", { vecchia: f.vecchia.value, nuova: f.nuova.value }); f.reset(); avviso("Password cambiata"); }); };
   $("#esci").onclick = async () => { await api("esci", {}).catch(() => {}); IO = null; mostraLogin(); };
+  if (IO.ruolo === "admin") disegnaDrive();
 };
+async function disegnaDrive() {
+  const box = $("#drive"); if (!box) return;
+  let cfg; try { cfg = await api("drive"); } catch (e) { box.innerHTML = `<h3>Google Drive per i file degli atti</h3><p>${esc(e.message)}</p>`; return; }
+  const codice = SCRIPT_DRIVE.replace("@@SEGRETO@@", cfg.segreto);
+  box.innerHTML = `<h3>Google Drive per i file degli atti</h3>
+    <p style="margin:0">${cfg.url ? `<b style="color:var(--ok)">Collegato.</b> I file caricati dagli atti vanno nella cartella «Atti consiliari - sito» del Drive collegato.` : `<b>Non ancora collegato.</b> Si fa una volta sola, in circa 5 minuti, dal computer.`}</p>
+    <details ${cfg.url ? "" : "open"}><summary style="cursor:pointer;font-weight:700;color:var(--accent)">${cfg.url ? "Rifai il collegamento" : "Come collegarlo"}</summary>
+      <ol style="padding-left:20px;line-height:1.6">
+        <li>Apri <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> con l'account Google dove vuoi salvare gli atti (per esempio <b>oleg.bartolini.reggello@gmail.com</b>).</li>
+        <li>Cancella tutto quello che c'è nella pagina e incolla il codice qui sotto (pulsante «Copia il codice»). Premi l'icona del dischetto per salvare.</li>
+        <li>In alto a destra: <b>Esegui il deployment → Nuovo deployment</b>. Come tipo scegli <b>App web</b>. «Esegui come»: <b>Me</b>. «Chi ha accesso»: <b>Chiunque</b>. Premi <b>Esegui il deployment</b>.</li>
+        <li>Google chiede di autorizzare l'accesso al Drive: scegli il tuo account; se compare «Google non ha verificato questa app», premi <b>Avanzate → Vai al progetto</b> e poi <b>Consenti</b>. Lo script è tuo e scrive solo sul tuo Drive.</li>
+        <li>Copia l'<b>URL dell'app web</b> (finisce con <code>/exec</code>), incollalo qui sotto e premi <b>Salva e prova</b>.</li>
+      </ol>
+      <textarea readonly rows="6" style="font-family:ui-monospace,Menlo,monospace;font-size:12px" id="codice-drive">${esc(codice)}</textarea>
+      <div class="strumenti" style="margin-top:8px"><button type="button" class="btn piccolo" id="copia-drive">Copia il codice</button></div>
+    </details>
+    <label class="campo">URL dell'app web<input type="url" id="url-drive" value="${esc(cfg.url)}" placeholder="https://script.google.com/macros/s/…/exec"></label>
+    <div><button type="button" class="btn main" id="salva-drive">Salva e prova</button></div>
+    <p id="esito-drive" style="margin:0"></p>`;
+  $("#copia-drive").onclick = () => { const t = $("#codice-drive"); t.select(); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => avviso("Codice copiato")).catch(() => { document.execCommand("copy"); avviso("Codice copiato"); }); };
+  $("#salva-drive").onclick = () => conAttesa($("#salva-drive"), async () => {
+    await api("drive/collega", { url: $("#url-drive").value.trim() });
+    if (!$("#url-drive").value.trim()) { $("#esito-drive").textContent = "Collegamento tolto."; return; }
+    try { const r = await mandaAlloScript({ prova: true }); $("#esito-drive").innerHTML = `<b style="color:var(--ok)">Funziona.</b> I file andranno sul Drive di ${esc(r.account || "questo account")}.`; }
+    catch (e) { $("#esito-drive").innerHTML = `<b style="color:var(--danger)">Non funziona ancora:</b> ${esc(e.message)}`; throw e; }
+  });
+}
 
 avvia();
 </script>
