@@ -2,7 +2,7 @@
 import { leggiDati, json, errore, ETICHETTA_CONTENUTI } from "./_comune/comune.mjs";
 
 export default async (req) => {
-  const id = decodeURIComponent(new URL(req.url).pathname.replace(/^\/api\/notizia\//, "").replace(/\/$/, ""));
+  let id; try { id = decodeURIComponent(new URL(req.url).pathname.replace(/^\/api\/notizia\//, "").replace(/\/$/, "")); } catch { return errore("Notizia non trovata", 404); }
   const n = (await leggiDati()).notizie.find(x => x.id === id);
   if (!n) return errore("Notizia non trovata", 404);
   const { autore, creato, ...pubblica } = n;

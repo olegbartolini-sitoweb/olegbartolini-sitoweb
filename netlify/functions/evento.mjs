@@ -45,4 +45,5 @@ export default async (req, context) => {
   return new Response(null, { status: 204 });
 };
 
-export const config = { path: "/api/evento" };
+/* massimo 60 eventi al minuto dallo stesso indirizzo: chi prova a gonfiare i numeri o a intasare viene fermato */
+export const config = { path: "/api/evento", rateLimit: { windowLimit: 60, windowSize: 60, aggregateBy: ["ip", "domain"] } };

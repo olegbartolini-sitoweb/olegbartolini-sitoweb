@@ -41,4 +41,4 @@ export default async (req) => {
   return new Response("Non trovata", { status: 404 });
 };
 
-export const config = { path: ["/foto/*", "/api/foto"] };
+export const config = { path: ["/foto/*", "/api/foto"], rateLimit: { windowLimit: 600, windowSize: 60, aggregateBy: ["ip", "domain"] } };

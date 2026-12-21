@@ -11,7 +11,7 @@ import {
 const FOGLIO = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTsbM6PfC3ogxct0drD5LScDCwalsIzkJSF5WmSYBk5A9q34H3upzsd4L56U-12c1CRHMAVyrGDsIVb/pub";
 const GID = { notizie: "363155436", atti: "487241243", altri: ["158224771", "1142098266"] };
 
-const aspetta = ms => new Promise(r => setTimeout(r, ms));
+import { aspetta } from "./_comune/comune.mjs";
 
 /* ---------- pulizia di una notizia / un atto ---------- */
 function pulisciNotizia(n) {
@@ -69,24 +69,7 @@ export default async (req) => {
   let corpo = {};
   if (metodo === "POST") { try { corpo = await req.json(); } catch { corpo = {}; } }
 
-  /* --- entrata e uscita --- */
-  if (via === "entra" && metodo === "POST") {
-    /* dopo 8 tentativi sbagliati sullo stesso nome utente, blocco di 15 minuti */
-    const nomeUt = norm(corpo.utente).slice(0, 60), st = archivio("accessi");
-    const tent = (await st.get("tentativi", { type: "json" })) || {}, ora = Date.now(), FINESTRA = 15 * 60 * 1000;
-    const mio = tent[nomeUt] && ora - tent[nomeUt].dal < FINESTRA ? tent[nomeUt] : { n: 0, dal: ora };
-    if (mio.n >= 8) { await aspetta(900); return errore("Troppi tentativi sbagliati: riprova tra 15 minuti", 429); }
-    const utenti = await leggiUtenti();
-    const u = utenti.find(x => x.utente === nomeUt);
-    if (!u || !(await passwordGiusta(u, String(corpo.password || "")))) {
-      mio.n++; tent[nomeUt] = mio;
-      for (const k of Object.keys(tent)) if (ora - tent[k].dal >= FINESTRA) delete tent[k];
-      await st.setJSON("tentativi", tent);
-      await aspetta(900); return errore("Utente o password sbagliati", 401);
-    }
-    if (tent[nomeUt]) { delete tent[nomeUt]; await st.setJSON("tentativi", tent); }
-    return json({ utente: pubblico(u) }, 200, { "set-cookie": await cookieSessione(u) });
-  }
+  /* --- entrata: /api/accesso (funzione a parte, con limite di tentativi per indirizzo) --- */
   if (via === "esci") return json({ ok: true }, 200, { "set-cookie": cookieUscita() });
 
   const io = await chiSei(req);
@@ -280,4 +263,4 @@ export default async (req) => {
   return errore("Non trovato", 404);
 };
 
-export const config = { path: ["/api/admin", "/api/admin/*"] };
+export const config = { path: ["/api/admin", "/api/admin/*"], rateLimit: { windowLimit: 300, windowSize: 60, aggregateBy: ["ip", "domain"] } };

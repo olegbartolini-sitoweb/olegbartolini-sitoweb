@@ -33,6 +33,7 @@ export async function svuotaCopia() {
 }
 
 /* ---------- risposte ---------- */
+export const aspetta = ms => new Promise(r => setTimeout(r, ms));
 export const json = (dati, stato = 200, intestazioni = {}) =>
   new Response(JSON.stringify(dati), { status: stato, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...intestazioni } });
 export const errore = (messaggio, stato = 400) => json({ errore: messaggio }, stato);

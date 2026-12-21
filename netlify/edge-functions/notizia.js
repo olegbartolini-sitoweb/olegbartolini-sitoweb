@@ -56,7 +56,7 @@ function notizieDalFoglio(testo) {
 
 export default async (request, context) => {
   const url = new URL(request.url);
-  const id = decodeURIComponent(url.pathname.replace(/^\/notizia\//, "").replace(/\/$/, ""));
+  let id = ""; try { id = decodeURIComponent(url.pathname.replace(/^\/notizia\//, "").replace(/\/$/, "")); } catch { /* indirizzo storpiato: pagina normale */ }
   let pagina = await context.next();
   if (pagina.status === 404) pagina = await fetch(new URL("/", url));
   let html = await pagina.text();

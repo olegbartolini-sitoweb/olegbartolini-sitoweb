@@ -17,4 +17,4 @@ export default async (req) => {
   });
 };
 
-export const config = { path: "/api/cerca" };
+export const config = { path: "/api/cerca", rateLimit: { windowLimit: 60, windowSize: 60, aggregateBy: ["ip", "domain"] } };
